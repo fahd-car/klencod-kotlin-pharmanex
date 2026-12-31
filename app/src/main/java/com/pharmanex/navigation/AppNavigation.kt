@@ -3,9 +3,11 @@ package com.pharmanex.navigation
 import android.app.Activity
 import android.widget.FrameLayout
 import android.widget.Toast
+
 import com.pharmanex.models.Drug
 import com.pharmanex.ui.HomeScreen
 import com.pharmanex.ui.DrugScreen
+import com.pharmanex.ui.DrugDetailsScreen
 import com.pharmanex.ui.GroupsScreen
 import com.pharmanex.ui.FavoritesScreen
 import com.pharmanex.ui.SettingsScreen
@@ -19,12 +21,15 @@ private val favorites = mutableListOf<Drug>()
 
 private var currentScreen = "home"
 
+private var selectedDrug: Drug? = null
+
 fun start() {
     showHome()
 }
 
 private fun display(view: android.view.View) {
     container.removeAllViews()
+
     container.addView(
         view,
         FrameLayout.LayoutParams(
@@ -52,9 +57,32 @@ fun showDrugs() {
     display(
         DrugScreen.create(
             context = activity,
-            onBack = { showHome() },
+
+            onBack = {
+                showHome()
+            },
+
             onSearch = { query ->
-                // سيتم ربط البحث بقاعدة البيانات لاحقاً
+                // البحث يتم داخل DrugScreen
+            },
+
+            onDrugClick = { drug ->
+                showDrugDetails(drug)
+            }
+        )
+    )
+}
+
+private fun showDrugDetails(drug: Drug) {
+    selectedDrug = drug
+    currentScreen = "drug_details"
+
+    display(
+        DrugDetailsScreen.create(
+            context = activity,
+            drug = drug,
+            onBack = {
+                showDrugs()
             }
         )
     )
@@ -66,7 +94,11 @@ fun showGroups() {
     display(
         GroupsScreen.create(
             context = activity,
-            onBack = { showHome() },
+
+            onBack = {
+                showHome()
+            },
+
             onGroupClick = { group ->
                 Toast.makeText(
                     activity,
@@ -85,13 +117,13 @@ fun showFavorites() {
         FavoritesScreen.create(
             context = activity,
             favorites = favorites,
-            onBack = { showHome() },
+
+            onBack = {
+                showHome()
+            },
+
             onDrugClick = { drug ->
-                Toast.makeText(
-                    activity,
-                    drug.scientific_name,
-                    Toast.LENGTH_SHORT
-                ).show()
+                showDrugDetails(drug)
             }
         )
     )
@@ -103,15 +135,25 @@ fun showSettings() {
     display(
         SettingsScreen.create(
             context = activity,
-            onBack = { showHome() }
+            onBack = {
+                showHome()
+            }
         )
     )
 }
 
 fun goBack() {
     when (currentScreen) {
+
         "home" -> activity.finish()
-        "drugs", "groups", "favorites", "settings" -> showHome()
+
+        "drugs",
+        "groups",
+        "favorites",
+        "settings" -> showHome()
+
+        "drug_details" -> showDrugs()
+
         else -> showHome()
     }
 }
