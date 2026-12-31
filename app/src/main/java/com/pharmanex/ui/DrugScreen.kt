@@ -1,9 +1,12 @@
 package com.pharmanex.ui
 
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -12,6 +15,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.pharmanex.data.FirebaseRepository
+import com.pharmanex.models.Drug
 
 object DrugScreen {
 
@@ -27,19 +32,20 @@ fun create(
     onSearch: (String) -> Unit
 ): View {
 
+    val repository = FirebaseRepository()
+    val handler = Handler(Looper.getMainLooper())
+    var searchRunnable: Runnable? = null
+
     val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(Color.parseColor(BG))
     }
 
-    // Header
     val header = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(
-            dp(context, 18), dp(context, 18),
-            dp(context, 18), dp(context, 18)
-        )
+        setPadding(dp(context, 18), dp(context, 18),
+            dp(context, 18), dp(context, 18))
         setBackgroundColor(Color.WHITE)
     }
 
@@ -51,12 +57,9 @@ fun create(
         setOnClickListener { onBack() }
     }
 
-    header.addView(
-        back,
-        LinearLayout.LayoutParams(
-            dp(context, 42), dp(context, 45)
-        )
-    )
+    header.addView(back, LinearLayout.LayoutParams(
+        dp(context, 42), dp(context, 45)
+    ))
 
     val title = TextView(context).apply {
         text = "الأدوية"
@@ -73,10 +76,8 @@ fun create(
 
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(
-            dp(context, 20), dp(context, 22),
-            dp(context, 20), dp(context, 25)
-        )
+        setPadding(dp(context, 20), dp(context, 22),
+            dp(context, 20), dp(context, 25))
     }
 
     val heading = TextView(context).apply {
@@ -98,15 +99,12 @@ fun create(
     subtitleParams.topMargin = dp(context, 8)
     content.addView(subtitle, subtitleParams)
 
-    // Search box
     val searchBox = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = rounded(context, WHITE, 16)
-        setPadding(
-            dp(context, 14), dp(context, 4),
-            dp(context, 14), dp(context, 4)
-        )
+        setPadding(dp(context, 14), dp(context, 4),
+            dp(context, 14), dp(context, 4))
         elevation = dp(context, 2).toFloat()
     }
 
@@ -125,40 +123,32 @@ fun create(
         setHintTextColor(Color.parseColor(MUTED))
         background = null
         setSingleLine(true)
-        setPadding(
-            dp(context, 10), dp(context, 12),
-            dp(context, 5), dp(context, 12)
-        )
+        setPadding(dp(context, 10), dp(context, 12),
+            dp(context, 5), dp(context, 12))
     }
 
-    searchBox.addView(
-        input,
-        LinearLayout.LayoutParams(0, -2, 1f)
-    )
+    searchBox.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
 
     val searchParams = LinearLayout.LayoutParams(-1, -2)
     searchParams.topMargin = dp(context, 22)
     content.addView(searchBox, searchParams)
 
-    // Search information card
     val infoCard = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = rounded(context, "#E7F6F5", 16)
-        setPadding(
-            dp(context, 16), dp(context, 16),
-            dp(context, 16), dp(context, 16)
-        )
+        setPadding(dp(context, 16), dp(context, 16),
+            dp(context, 16), dp(context, 16))
     }
 
     val infoTitle = TextView(context).apply {
-        text = "بحث دوائي ذكي"
+        text = "بحث دوائي"
         textSize = 15f
         setTextColor(Color.parseColor(NAVY))
         typeface = Typeface.DEFAULT_BOLD
     }
 
     val infoText = TextView(context).apply {
-        text = "يمكنك البحث باستخدام الاسم العلمي أو الاسم التجاري أو جزء من اسم الدواء."
+        text = "يمكنك البحث بالاسم العلمي أو التجاري أو المادة الفعالة."
         textSize = 12f
         setTextColor(Color.parseColor(MUTED))
     }
@@ -171,7 +161,6 @@ fun create(
     infoParams.topMargin = dp(context, 20)
     content.addView(infoCard, infoParams)
 
-    // Results title
     val resultsTitle = TextView(context).apply {
         text = "نتائج البحث"
         textSize = 18f
@@ -183,18 +172,142 @@ fun create(
     resultsParams.topMargin = dp(context, 25)
     content.addView(resultsTitle, resultsParams)
 
+    val resultsContainer = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
     val empty = TextView(context).apply {
         text = "اكتب اسم الدواء في مربع البحث لعرض النتائج."
         textSize = 13f
         setTextColor(Color.parseColor(MUTED))
         gravity = Gravity.CENTER
-        setPadding(
-            dp(context, 12), dp(context, 30),
-            dp(context, 12), dp(context, 30)
-        )
+        setPadding(dp(context, 12), dp(context, 30),
+            dp(context, 12), dp(context, 30))
     }
 
-    content.addView(empty)
+    resultsContainer.addView(empty)
+    content.addView(resultsContainer)
+
+    fun showDrugDetails(drug: Drug) {
+
+        val details = """
+            الاسم العلمي: ${drug.scientific_name}
+
+            الاسم التجاري: ${drug.trade_name}
+
+            المادة الفعالة: ${drug.active_ingredient}
+
+            المجموعة الدوائية: ${drug.drug_group}
+
+            الشكل الدوائي: ${drug.dosage_form}
+
+            التركيز: ${drug.strength}
+
+            الشركة المصنعة: ${drug.manufacturer}
+
+            الوكيل: ${drug.agent}
+
+            الاستخدامات: ${drug.uses}
+
+            آلية العمل: ${drug.mechanism_of_action}
+
+            الجرعة: ${drug.dosage}
+
+            الآثار الجانبية: ${drug.side_effects}
+
+            موانع الاستعمال: ${drug.contraindications}
+
+            التحذيرات: ${drug.warnings}
+
+            التداخلات: ${drug.interactions}
+
+            الحمل: ${drug.pregnancy_safety}
+
+            الرضاعة: ${drug.breastfeeding}
+        """.trimIndent()
+
+        AlertDialog.Builder(context)
+            .setTitle(drug.trade_name.ifBlank {
+                drug.scientific_name
+            })
+            .setMessage(details)
+            .setPositiveButton("إغلاق", null)
+            .show()
+    }
+
+    fun displayResults(drugs: List<Drug>) {
+
+        resultsContainer.removeAllViews()
+
+        if (drugs.isEmpty()) {
+            val message = TextView(context).apply {
+                text = "لم يتم العثور على أدوية مطابقة."
+                textSize = 14f
+                setTextColor(Color.parseColor(MUTED))
+                gravity = Gravity.CENTER
+                setPadding(dp(context, 12), dp(context, 25),
+                    dp(context, 12), dp(context, 25))
+            }
+
+            resultsContainer.addView(message)
+            return
+        }
+
+        for (drug in drugs) {
+
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(context, WHITE, 14)
+                setPadding(dp(context, 15), dp(context, 15),
+                    dp(context, 15), dp(context, 15))
+                elevation = dp(context, 2).toFloat()
+                isClickable = true
+                setOnClickListener {
+                    showDrugDetails(drug)
+                }
+            }
+
+            val tradeName = TextView(context).apply {
+                text = drug.trade_name.ifBlank {
+                    drug.scientific_name
+                }
+                textSize = 16f
+                setTextColor(Color.parseColor(NAVY))
+                typeface = Typeface.DEFAULT_BOLD
+            }
+
+            val scientificName = TextView(context).apply {
+                text = "الاسم العلمي: ${drug.scientific_name}"
+                textSize = 13f
+                setTextColor(Color.parseColor(TEAL))
+            }
+
+            val form = TextView(context).apply {
+                text = "الشكل الدوائي: ${drug.dosage_form}"
+                textSize = 12f
+                setTextColor(Color.parseColor(MUTED))
+            }
+
+            val agent = TextView(context).apply {
+                text = "الوكيل: ${drug.agent}"
+                textSize = 12f
+                setTextColor(Color.parseColor(MUTED))
+            }
+
+            card.addView(tradeName)
+            card.addView(space(context, 7))
+            card.addView(scientificName)
+            card.addView(space(context, 5))
+            card.addView(form)
+            card.addView(space(context, 4))
+            card.addView(agent)
+
+            val cardParams = LinearLayout.LayoutParams(-1, -2)
+            cardParams.topMargin = dp(context, 10)
+
+            resultsContainer.addView(card, cardParams)
+        }
+    }
 
     input.addTextChangedListener(object : TextWatcher {
 
@@ -208,9 +321,59 @@ fun create(
             before: Int, count: Int
         ) {
             val query = s?.toString()?.trim() ?: ""
-            if (query.isNotEmpty()) {
-                onSearch(query)
+
+            searchRunnable?.let { handler.removeCallbacks(it) }
+
+            if (query.isEmpty()) {
+                resultsContainer.removeAllViews()
+                resultsContainer.addView(empty)
+                return
             }
+
+            onSearch(query)
+
+            val runnable = Runnable {
+                resultsContainer.removeAllViews()
+
+                val loading = TextView(context).apply {
+                    text = "جارٍ البحث عن الأدوية..."
+                    textSize = 13f
+                    setTextColor(Color.parseColor(MUTED))
+                    gravity = Gravity.CENTER
+                    setPadding(dp(context, 10), dp(context, 20),
+                        dp(context, 10), dp(context, 20))
+                }
+
+                resultsContainer.addView(loading)
+
+                repository.searchDrugs(
+                    query = query,
+                    onSuccess = { drugs ->
+                        if (input.text.toString().trim() == query) {
+                            displayResults(drugs)
+                        }
+                    },
+                    onError = { error ->
+                        if (input.text.toString().trim() == query) {
+                            resultsContainer.removeAllViews()
+
+                            val errorView = TextView(context).apply {
+                                text = "تعذر تحميل الأدوية: $error"
+                                textSize = 13f
+                                setTextColor(Color.RED)
+                                gravity = Gravity.CENTER
+                                setPadding(dp(context, 10), dp(context, 20),
+                                    dp(context, 10), dp(context, 20))
+                            }
+
+                            resultsContainer.addView(errorView)
+                        }
+                    }
+                )
+            }
+
+            searchRunnable = runnable
+            handler.postDelayed(runnable, 450)
         }
 
         override fun afterTextChanged(s: Editable?) {}
@@ -218,10 +381,7 @@ fun create(
 
     scroll.addView(content)
 
-    root.addView(
-        scroll,
-        LinearLayout.LayoutParams(-1, 0, 1f)
-    )
+    root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
     return root
 }
