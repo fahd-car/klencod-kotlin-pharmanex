@@ -55,4 +55,7 @@ implementation platform('com.google.firebase:firebase-bom:35.3.0')
 // Firebase Realtime Database
 implementation 'com.google.firebase:firebase-database'
 
+// Firebase Authentication
+implementation 'com.google.firebase:firebase-auth'
+
 }
