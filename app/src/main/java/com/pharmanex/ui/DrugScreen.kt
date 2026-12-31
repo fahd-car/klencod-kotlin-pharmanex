@@ -10,10 +10,12 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+
 import com.pharmanex.data.FirebaseRepository
 import com.pharmanex.models.Drug
 
@@ -32,14 +34,17 @@ fun create(
     onDrugClick: (Drug) -> Unit
 ): View {
 
-    val repository = FirebaseRepository()
+    val repository = FirebaseRepository(context)
     val handler = Handler(Looper.getMainLooper())
+
     var searchRunnable: Runnable? = null
 
     val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(Color.parseColor(BG))
     }
+
+    // Header
 
     val header = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -97,7 +102,7 @@ fun create(
     content.addView(heading)
 
     val subtitle = TextView(context).apply {
-        text = "اكتب الاسم العلمي أو التجاري للوصول إلى معلومات الدواء."
+        text = "ابحث بالاسم العلمي أو التجاري أو المادة الفعالة."
         textSize = 13f
         setTextColor(Color.parseColor(MUTED))
     }
@@ -105,6 +110,78 @@ fun create(
     val subtitleParams = LinearLayout.LayoutParams(-1, -2)
     subtitleParams.topMargin = dp(context, 8)
     content.addView(subtitle, subtitleParams)
+
+    // Download section
+
+    val downloadCard = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(context, WHITE, 16)
+        setPadding(
+            dp(context, 16), dp(context, 16),
+            dp(context, 16), dp(context, 16)
+        )
+        elevation = dp(context, 2).toFloat()
+    }
+
+    val downloadTitle = TextView(context).apply {
+        text = "قاعدة بيانات الأدوية"
+        textSize = 17f
+        setTextColor(Color.parseColor(NAVY))
+        typeface = Typeface.DEFAULT_BOLD
+    }
+
+    downloadCard.addView(downloadTitle)
+
+    val downloadDescription = TextView(context).apply {
+        text = "نزّل بيانات الأدوية واحفظها في هاتفك للبحث دون إنترنت."
+        textSize = 12f
+        setTextColor(Color.parseColor(MUTED))
+    }
+
+    val descriptionParams = LinearLayout.LayoutParams(-1, -2)
+    descriptionParams.topMargin = dp(context, 7)
+    downloadCard.addView(downloadDescription, descriptionParams)
+
+    val status = TextView(context).apply {
+        text = if (repository.hasCachedData()) {
+            "البيانات المحفوظة: ${repository.getCachedCount()} دواء"
+        } else {
+            "لم يتم تنزيل البيانات بعد."
+        }
+
+        textSize = 13f
+        setTextColor(Color.parseColor(TEAL))
+        typeface = Typeface.DEFAULT_BOLD
+    }
+
+    val statusParams = LinearLayout.LayoutParams(-1, -2)
+    statusParams.topMargin = dp(context, 12)
+    downloadCard.addView(status, statusParams)
+
+    val downloadButton = Button(context).apply {
+        text = if (repository.hasCachedData()) {
+            "تحديث بيانات الأدوية"
+        } else {
+            "تنزيل بيانات الأدوية"
+        }
+
+        setTextColor(Color.WHITE)
+        setBackgroundTintList(
+            android.content.res.ColorStateList.valueOf(
+                Color.parseColor(TEAL)
+            )
+        )
+    }
+
+    val buttonParams = LinearLayout.LayoutParams(-1, -2)
+    buttonParams.topMargin = dp(context, 12)
+    downloadCard.addView(downloadButton, buttonParams)
+
+    val downloadParams = LinearLayout.LayoutParams(-1, -2)
+    downloadParams.topMargin = dp(context, 20)
+    content.addView(downloadCard, downloadParams)
+
+    // Search box
 
     val searchBox = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -147,35 +224,7 @@ fun create(
     searchParams.topMargin = dp(context, 22)
     content.addView(searchBox, searchParams)
 
-    val infoCard = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        background = rounded(context, "#E7F6F5", 16)
-        setPadding(
-            dp(context, 16), dp(context, 16),
-            dp(context, 16), dp(context, 16)
-        )
-    }
-
-    val infoTitle = TextView(context).apply {
-        text = "بحث دوائي"
-        textSize = 15f
-        setTextColor(Color.parseColor(NAVY))
-        typeface = Typeface.DEFAULT_BOLD
-    }
-
-    val infoText = TextView(context).apply {
-        text = "يمكنك البحث بالاسم العلمي أو التجاري أو المادة الفعالة."
-        textSize = 12f
-        setTextColor(Color.parseColor(MUTED))
-    }
-
-    infoCard.addView(infoTitle)
-    infoCard.addView(space(context, 7))
-    infoCard.addView(infoText)
-
-    val infoParams = LinearLayout.LayoutParams(-1, -2)
-    infoParams.topMargin = dp(context, 20)
-    content.addView(infoCard, infoParams)
+    // Results
 
     val resultsTitle = TextView(context).apply {
         text = "نتائج البحث"
@@ -193,7 +242,12 @@ fun create(
     }
 
     val empty = TextView(context).apply {
-        text = "اكتب اسم الدواء في مربع البحث لعرض النتائج."
+        text = if (repository.hasCachedData()) {
+            "اكتب اسم الدواء لبدء البحث."
+        } else {
+            "يرجى تنزيل بيانات الأدوية أولاً."
+        }
+
         textSize = 13f
         setTextColor(Color.parseColor(MUTED))
         gravity = Gravity.CENTER
@@ -206,11 +260,14 @@ fun create(
     resultsContainer.addView(empty)
     content.addView(resultsContainer)
 
+    // Display results
+
     fun displayResults(drugs: List<Drug>) {
 
         resultsContainer.removeAllViews()
 
         if (drugs.isEmpty()) {
+
             val message = TextView(context).apply {
                 text = "لم يتم العثور على أدوية مطابقة."
                 textSize = 14f
@@ -286,6 +343,56 @@ fun create(
         }
     }
 
+    // Download button action
+
+    downloadButton.setOnClickListener {
+
+        downloadButton.isEnabled = false
+        downloadButton.text = "جارٍ تنزيل البيانات..."
+
+        status.text = "يرجى الانتظار، يتم الاتصال بـ Firebase..."
+        status.setTextColor(Color.parseColor(NAVY))
+
+        repository.downloadAndCacheDrugs(
+
+            onSuccess = { count ->
+
+                downloadButton.isEnabled = true
+                downloadButton.text = "تحديث بيانات الأدوية"
+
+                status.text = "تم حفظ $count دواء في الهاتف بنجاح."
+                status.setTextColor(Color.parseColor(TEAL))
+
+                val query = input.text.toString().trim()
+
+                if (query.isNotEmpty()) {
+                    displayResults(
+                        repository.searchCachedDrugs(query)
+                    )
+                } else {
+                    resultsContainer.removeAllViews()
+                    resultsContainer.addView(empty)
+                }
+            },
+
+            onError = { error ->
+
+                downloadButton.isEnabled = true
+
+                downloadButton.text = if (repository.hasCachedData()) {
+                    "إعادة محاولة التحديث"
+                } else {
+                    "إعادة محاولة التنزيل"
+                }
+
+                status.text = "فشل التنزيل: $error"
+                status.setTextColor(Color.RED)
+            }
+        )
+    }
+
+    // Local search
+
     input.addTextChangedListener(object : TextWatcher {
 
         override fun beforeTextChanged(
@@ -318,54 +425,32 @@ fun create(
 
             val runnable = Runnable {
 
-                resultsContainer.removeAllViews()
+                if (!repository.hasCachedData()) {
 
-                val loading = TextView(context).apply {
-                    text = "جارٍ البحث عن الأدوية..."
-                    textSize = 13f
-                    setTextColor(Color.parseColor(MUTED))
-                    gravity = Gravity.CENTER
-                    setPadding(
-                        dp(context, 10), dp(context, 20),
-                        dp(context, 10), dp(context, 20)
-                    )
+                    resultsContainer.removeAllViews()
+
+                    val message = TextView(context).apply {
+                        text = "نزّل بيانات الأدوية أولاً للبحث."
+                        textSize = 14f
+                        setTextColor(Color.parseColor(MUTED))
+                        gravity = Gravity.CENTER
+                        setPadding(
+                            dp(context, 10), dp(context, 20),
+                            dp(context, 10), dp(context, 20)
+                        )
+                    }
+
+                    resultsContainer.addView(message)
+                    return@Runnable
                 }
 
-                resultsContainer.addView(loading)
-
-                repository.searchDrugs(
-                    query = query,
-
-                    onSuccess = { drugs ->
-                        if (input.text.toString().trim() == query) {
-                            displayResults(drugs)
-                        }
-                    },
-
-                    onError = { error ->
-                        if (input.text.toString().trim() == query) {
-
-                            resultsContainer.removeAllViews()
-
-                            val errorView = TextView(context).apply {
-                                text = "تعذر تحميل الأدوية: $error"
-                                textSize = 13f
-                                setTextColor(Color.RED)
-                                gravity = Gravity.CENTER
-                                setPadding(
-                                    dp(context, 10), dp(context, 20),
-                                    dp(context, 10), dp(context, 20)
-                                )
-                            }
-
-                            resultsContainer.addView(errorView)
-                        }
-                    }
+                displayResults(
+                    repository.searchCachedDrugs(query)
                 )
             }
 
             searchRunnable = runnable
-            handler.postDelayed(runnable, 450)
+            handler.postDelayed(runnable, 350)
         }
 
         override fun afterTextChanged(s: Editable?) {}
