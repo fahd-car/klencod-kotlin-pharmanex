@@ -36,8 +36,10 @@ fun create(
     val header = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(context, 18), dp(context, 18),
-            dp(context, 18), dp(context, 18))
+        setPadding(
+            dp(context, 18), dp(context, 18),
+            dp(context, 18), dp(context, 18)
+        )
         setBackgroundColor(Color.WHITE)
     }
 
@@ -49,9 +51,12 @@ fun create(
         setOnClickListener { onBack() }
     }
 
-    header.addView(back, LinearLayout.LayoutParams(
-        dp(context, 42), dp(context, 45)
-    ))
+    header.addView(
+        back,
+        LinearLayout.LayoutParams(
+            dp(context, 42), dp(context, 45)
+        )
+    )
 
     val title = TextView(context).apply {
         text = "الأدوية"
@@ -62,15 +67,16 @@ fun create(
     }
 
     header.addView(title)
-
     root.addView(header)
 
     val scroll = ScrollView(context)
 
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(context, 20), dp(context, 22),
-            dp(context, 20), dp(context, 25))
+        setPadding(
+            dp(context, 20), dp(context, 22),
+            dp(context, 20), dp(context, 25)
+        )
     }
 
     val heading = TextView(context).apply {
@@ -97,8 +103,10 @@ fun create(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = rounded(context, WHITE, 16)
-        setPadding(dp(context, 14), dp(context, 4),
-            dp(context, 14), dp(context, 4))
+        setPadding(
+            dp(context, 14), dp(context, 4),
+            dp(context, 14), dp(context, 4)
+        )
         elevation = dp(context, 2).toFloat()
     }
 
@@ -116,14 +124,17 @@ fun create(
         setTextColor(Color.parseColor(NAVY))
         setHintTextColor(Color.parseColor(MUTED))
         background = null
-        singleLine = true
-        setPadding(dp(context, 10), dp(context, 12),
-            dp(context, 5), dp(context, 12))
+        setSingleLine(true)
+        setPadding(
+            dp(context, 10), dp(context, 12),
+            dp(context, 5), dp(context, 12)
+        )
     }
 
-    searchBox.addView(input, LinearLayout.LayoutParams(
-        0, -2, 1f
-    ))
+    searchBox.addView(
+        input,
+        LinearLayout.LayoutParams(0, -2, 1f)
+    )
 
     val searchParams = LinearLayout.LayoutParams(-1, -2)
     searchParams.topMargin = dp(context, 22)
@@ -133,8 +144,10 @@ fun create(
     val infoCard = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = rounded(context, "#E7F6F5", 16)
-        setPadding(dp(context, 16), dp(context, 16),
-            dp(context, 16), dp(context, 16))
+        setPadding(
+            dp(context, 16), dp(context, 16),
+            dp(context, 16), dp(context, 16)
+        )
     }
 
     val infoTitle = TextView(context).apply {
@@ -175,8 +188,10 @@ fun create(
         textSize = 13f
         setTextColor(Color.parseColor(MUTED))
         gravity = Gravity.CENTER
-        setPadding(dp(context, 12), dp(context, 30),
-            dp(context, 12), dp(context, 30))
+        setPadding(
+            dp(context, 12), dp(context, 30),
+            dp(context, 12), dp(context, 30)
+        )
     }
 
     content.addView(empty)
@@ -203,9 +218,10 @@ fun create(
 
     scroll.addView(content)
 
-    root.addView(scroll, LinearLayout.LayoutParams(
-        -1, 0, 1f
-    ))
+    root.addView(
+        scroll,
+        LinearLayout.LayoutParams(-1, 0, 1f)
+    )
 
     return root
 }
