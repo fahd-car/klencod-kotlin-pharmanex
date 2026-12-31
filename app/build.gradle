@@ -1,49 +1,58 @@
 plugins {
-    id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
+id 'com.android.application'
+id 'org.jetbrains.kotlin.android'
+id 'com.google.gms.google-services'
 }
 
 android {
-    namespace "com.pharmanex"
-    compileSdk 34
+namespace "com.pharmanex"
+compileSdk 34
 
-    defaultConfig {
-        applicationId "com.pharmanex"
-        minSdk 24
-        targetSdk 34
-        versionCode 1
-        versionName "1.0"
+defaultConfig {
+    applicationId "com.pharmanex"
+    minSdk 24
+    targetSdk 34
+    versionCode 1
+    versionName "1.0"
+}
+
+buildTypes {
+    debug {
+        minifyEnabled false
     }
 
-    buildTypes {
-        debug {
-            minifyEnabled false
-        }
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-    }
-
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = '17'
-    }
-
-    sourceSets {
-        main {
-            java.srcDirs = ['src/main/java']
-            res.srcDirs = ['src/main/res']
-            assets.srcDirs = ['src/main/assets']
-        }
+    release {
+        minifyEnabled false
+        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
     }
 }
 
+compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+}
+
+kotlinOptions {
+    jvmTarget = '17'
+}
+
+sourceSets {
+    main {
+        java.srcDirs = ['src/main/java']
+        res.srcDirs = ['src/main/res']
+        assets.srcDirs = ['src/main/assets']
+    }
+}
+
+}
+
 dependencies {
-    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
-    // kotlin-stdlib مضمّن تلقائياً من Kotlin Gradle Plugin
+implementation fileTree(dir: 'libs', include: ['.jar', '.aar'])
+
+// Firebase BoM
+implementation platform('com.google.firebase:firebase-bom:35.3.0')
+
+// Firebase Realtime Database
+implementation 'com.google.firebase:firebase-database'
+
 }

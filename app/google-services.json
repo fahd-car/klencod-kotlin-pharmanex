@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "658610836044",
+    "firebase_url": "https://pharmanex-60f28-default-rtdb.firebaseio.com",
+    "project_id": "pharmanex-60f28",
+    "storage_bucket": "pharmanex-60f28.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:658610836044:android:ca94920f03148f024a1ae9",
+        "android_client_info": {
+          "package_name": "com.pharmanex"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAS60vncMo6rueFZg1OQUSTGaB93jyGKoY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
