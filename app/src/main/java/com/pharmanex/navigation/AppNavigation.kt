@@ -15,6 +15,8 @@ object Routes {
     const val HOME = "home"
     const val DRUGS = "drugs"
     const val GROUPS = "groups"
+    const val FAVORITES = "favorites"
+    const val SETTINGS = "settings"
     const val DETAILS = "details/{drugId}"
     fun details(drugId: String) = "details/$drugId"
 }
@@ -46,6 +48,24 @@ fun AppNavigation() {
             GroupsScreen(
                 repository = repo,
                 onOpenDetails = { drugId -> navController.navigate(Routes.details(drugId)) },
+                onBackToHome = {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            )
+        }
+        composable(Routes.FAVORITES) {
+            FavoritesScreen(
+                repository = repo,
+                favoriteIds = emptySet(),
+                onOpenDetails = { drugId -> navController.navigate(Routes.details(drugId)) },
+                onBackToHome = {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            )
+        }
+        composable(Routes.SETTINGS) {
+            SettingsScreen(
+                repository = repo,
                 onBackToHome = {
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 }
