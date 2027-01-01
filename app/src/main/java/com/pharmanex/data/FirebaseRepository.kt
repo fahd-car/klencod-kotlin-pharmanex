@@ -17,8 +17,8 @@ class FirebaseRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("pharmanax_prefs", Context.MODE_PRIVATE)
     private val cacheFile = File(context.filesDir, "pharmanax_cache.json")
 
-    private val db by lazy {
-        FirebaseDatabase.getInstance("https://pharmanex-60f28-default-rtdb.firebaseio.com")[span_1](start_span)[span_1](end_span)
+    private val db: FirebaseDatabase by lazy {
+        FirebaseDatabase.getInstance("https://pharmanex-60f28-default-rtdb.firebaseio.com")
     }
 
     fun getLocalVersion(): Int = prefs.getInt("local_version", 0)
