@@ -1,204 +1,177 @@
 package com.pharmanex.data
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
 import com.google.firebase.database.FirebaseDatabase
 import com.pharmanex.models.Drug
+import com.pharmanex.models.DrugFamilyItem
+import com.pharmanex.models.DrugGroupItem
+import com.pharmanex.models.SyncState
+import kotlinx.coroutines.tasks.await
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 
-class FirebaseRepository(context: Context) {
+class FirebaseRepository(private val context: Context) {
 
-private val database = FirebaseDatabase.getInstance()
-private val drugsReference = database.reference
+    private val prefs = context.getSharedPreferences("pharmanax_prefs", Context.MODE_PRIVATE)
+    private val cacheFile = File(context.filesDir, "pharmanax_cache.json")
 
-private val preferences = context.applicationContext
-    .getSharedPreferences("pharmanex_drugs_cache", Context.MODE_PRIVATE)
+    private val db by lazy {
+        FirebaseDatabase.getInstance("https://pharmanex-60f28-default-rtdb.firebaseio.com")
+    }
 
-companion object {
-    private const val CACHE_KEY = "drugs_data"
-    private const val COUNT_KEY = "drugs_count"
-}
+    fun getLocalVersion(): Int = prefs.getInt("local_version", 0)
 
-// تنزيل البيانات من Firebase وحفظها في الهاتف
-fun downloadAndCacheDrugs(
-    onSuccess: (Int) -> Unit,
-    onError: (String) -> Unit
-) {
+    private fun setLocalVersion(version: Int) {
+        prefs.edit().putInt("local_version", version).apply()
+    }
 
-    drugsReference.get()
-        .addOnSuccessListener { snapshot ->
-
-            val drugs = mutableListOf<Drug>()
-
-            for (item in snapshot.children) {
-
-                val status = item.child("review_status")
-                    .getValue(String::class.java)
-
-                if (status == "under_review") {
-                    continue
-                }
-
-                val drug = item.getValue(Drug::class.java)
-
-                if (drug != null) {
-                    drugs.add(drug)
-                }
-            }
-
-            try {
-
-                val jsonArray = JSONArray()
-
-                for (drug in drugs) {
-                    jsonArray.put(drugToJson(drug))
-                }
-
-                preferences.edit()
-                    .putString(CACHE_KEY, jsonArray.toString())
-                    .putInt(COUNT_KEY, drugs.size)
-                    .apply()
-
-                onSuccess(drugs.size)
-
-            } catch (exception: Exception) {
-
-                onError(
-                    exception.message ?: "تعذر حفظ البيانات في الهاتف"
-                )
-            }
+    suspend fun checkSyncState(hasInternet: Boolean): SyncState {
+        val localVersion = getLocalVersion()
+        if (!hasInternet || !cacheFile.exists()) {
+            return if (localVersion == 0) SyncState.FIRST_DOWNLOAD else SyncState.HIDDEN
         }
-        .addOnFailureListener { exception ->
+        return try {
+            val snap = db.getReference("PharmaNax/System/Version/data_version").get().await()
+            val remoteVersion = (snap.value as? Number)?.toInt() ?: localVersion
+            when {
+                localVersion == 0 -> SyncState.FIRST_DOWNLOAD
+                remoteVersion > localVersion -> SyncState.NEW_UPDATE
+                else -> SyncState.HIDDEN
+            }
+        } catch (_: Exception) {
+            SyncState.HIDDEN
+        }
+    }
 
-            onError(
-                exception.message ?: "تعذر الاتصال بقاعدة البيانات"
+    suspend fun downloadAndCacheAll(): Result<Int> = runCatching {
+        val rootSnap = db.getReference("PharmaNax").get().await()
+        val versionSnap = rootSnap.child("System/Version/data_version").value
+        val remoteVersion = (versionSnap as? Number)?.toInt() ?: (getLocalVersion() + 1)
+
+        val medicinesSnap = rootSnap.child("Medicines")
+        val brandsList = mutableListOf<Drug>()
+        val groupsList = mutableListOf<DrugGroupItem>()
+
+        // قراءة Brands
+        for (child in medicinesSnap.child("Brands").children) {
+            val map = child.value as? Map<*, *> ?: continue
+            brandsList.add(
+                Drug(
+                    id = child.key ?: "",
+                    brandName = map["brand_name"]?.toString() ?: map["brandName"]?.toString() ?: "",
+                    scientificName = map["scientific_name"]?.toString() ?: map["scientificName"]?.toString() ?: "",
+                    agentName = map["agent_name"]?.toString() ?: map["agentName"]?.toString() ?: "",
+                    dosageForm = map["dosage_form"]?.toString() ?: map["dosageForm"]?.toString() ?: "",
+                    packageInfo = map["package_info"]?.toString() ?: map["packageInfo"]?.toString() ?: "",
+                    groupId = map["group_id"]?.toString() ?: "",
+                    familyId = map["family_id"]?.toString() ?: "",
+                    mechanism = map["mechanism"]?.toString() ?: "",
+                    indications = map["indications"]?.toString() ?: "",
+                    sideEffects = map["side_effects"]?.toString() ?: "",
+                    contraindications = map["contraindications"]?.toString() ?: "",
+                    pregnancySafety = map["pregnancy_safety"]?.toString() ?: ""
+                )
             )
         }
-}
 
-// قراءة البيانات المحفوظة داخل الهاتف
-fun getCachedDrugs(): List<Drug> {
-
-    val jsonString = preferences.getString(CACHE_KEY, null)
-        ?: return emptyList()
-
-    return try {
-
-        val jsonArray = JSONArray(jsonString)
-        val drugs = mutableListOf<Drug>()
-
-        for (i in 0 until jsonArray.length()) {
-
-            val item = jsonArray.getJSONObject(i)
-            drugs.add(jsonToDrug(item))
+        // قراءة Groups + Families
+        val familiesByGroup = mutableMapOf<String, MutableList<DrugFamilyItem>>()
+        for (famChild in medicinesSnap.child("Families").children) {
+            val fMap = famChild.value as? Map<*, *> ?: continue
+            val gId = fMap["group_id"]?.toString() ?: continue
+            familiesByGroup.getOrPut(gId) { mutableListOf() }.add(
+                DrugFamilyItem(
+                    id = famChild.key ?: "",
+                    nameAr = fMap["name_ar"]?.toString() ?: "",
+                    nameEn = fMap["name_en"]?.toString() ?: ""
+                )
+            )
         }
 
-        drugs
+        for (grpChild in medicinesSnap.child("Groups").children) {
+            val gMap = grpChild.value as? Map<*, *> ?: continue
+            val id = grpChild.key ?: ""
+            groupsList.add(
+                DrugGroupItem(
+                    id = id,
+                    nameAr = gMap["name_ar"]?.toString() ?: "",
+                    nameEn = gMap["name_en"]?.toString() ?: "",
+                    families = familiesByGroup[id].orEmpty()
+                )
+            )
+        }
 
-    } catch (exception: Exception) {
-
-        emptyList()
+        writeCache(brandsList, groupsList)
+        setLocalVersion(remoteVersion)
+        remoteVersion
     }
-}
 
-// البحث في البيانات المحلية دون إنترنت
-fun searchCachedDrugs(query: String): List<Drug> {
-
-    if (query.isBlank()) {
-        return emptyList()
+    fun loadCachedDrugs(): List<Drug> {
+        if (!cacheFile.exists()) return emptyList()
+        val root = JSONObject(cacheFile.readText())
+        val arr = root.optJSONArray("drugs") ?: return emptyList()
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            Drug(
+                id = o.optString("id"),
+                brandName = o.optString("brandName"),
+                scientificName = o.optString("scientificName"),
+                agentName = o.optString("agentName"),
+                dosageForm = o.optString("dosageForm"),
+                packageInfo = o.optString("packageInfo"),
+                groupId = o.optString("groupId"),
+                familyId = o.optString("familyId"),
+                mechanism = o.optString("mechanism"),
+                indications = o.optString("indications"),
+                sideEffects = o.optString("sideEffects"),
+                contraindications = o.optString("contraindications"),
+                pregnancySafety = o.optString("pregnancySafety")
+            )
+        }
     }
 
-    val searchText = query.trim()
-
-    return getCachedDrugs().filter { drug ->
-
-        drug.scientific_name.contains(
-            searchText,
-            ignoreCase = true
-        ) ||
-
-        drug.trade_name.contains(
-            searchText,
-            ignoreCase = true
-        ) ||
-
-        drug.active_ingredient.contains(
-            searchText,
-            ignoreCase = true
-        )
+    fun loadCachedGroups(): List<DrugGroupItem> {
+        if (!cacheFile.exists()) return emptyList()
+        val root = JSONObject(cacheFile.readText())
+        val arr = root.optJSONArray("groups") ?: return emptyList()
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val fArr = o.optJSONArray("families") ?: JSONArray()
+            val fams = (0 until fArr.length()).map { j ->
+                val f = fArr.getJSONObject(j)
+                DrugFamilyItem(f.optString("id"), f.optString("nameAr"), f.optString("nameEn"))
+            }
+            DrugGroupItem(o.optString("id"), o.optString("nameAr"), o.optString("nameEn"), fams)
+        }
     }
-}
 
-// عدد الأدوية المحفوظة
-fun getCachedCount(): Int {
-    return preferences.getInt(COUNT_KEY, 0)
-}
-
-// معرفة هل توجد بيانات محفوظة
-fun hasCachedData(): Boolean {
-    return preferences.contains(CACHE_KEY)
-}
-
-private fun drugToJson(drug: Drug): JSONObject {
-
-    return JSONObject().apply {
-
-        put("id", drug.id)
-        put("scientific_name", drug.scientific_name)
-        put("trade_name", drug.trade_name)
-        put("active_ingredient", drug.active_ingredient)
-        put("drug_group", drug.drug_group)
-        put("sub_group", drug.sub_group)
-        put("dosage_form", drug.dosage_form)
-        put("strength", drug.strength)
-        put("package_size", drug.package_size)
-        put("manufacturer", drug.manufacturer)
-        put("agent", drug.agent)
-        put("uses", drug.uses)
-        put("mechanism_of_action", drug.mechanism_of_action)
-        put("dosage", drug.dosage)
-        put("side_effects", drug.side_effects)
-        put("contraindications", drug.contraindications)
-        put("warnings", drug.warnings)
-        put("interactions", drug.interactions)
-        put("pregnancy_safety", drug.pregnancy_safety)
-        put("breastfeeding", drug.breastfeeding)
-        put("renal_impairment", drug.renal_impairment)
-        put("hepatic_impairment", drug.hepatic_impairment)
-        put("half_life", drug.half_life)
-        put("review_status", drug.review_status)
+    private fun writeCache(drugs: List<Drug>, groups: List<DrugGroupItem>) {
+        val root = JSONObject()
+        val dArr = JSONArray()
+        drugs.forEach { d ->
+            dArr.put(JSONObject().apply {
+                put("id", d.id); put("brandName", d.brandName); put("scientificName", d.scientificName)
+                put("agentName", d.agentName); put("dosageForm", d.dosageForm); put("packageInfo", d.packageInfo)
+                put("groupId", d.groupId); put("familyId", d.familyId); put("mechanism", d.mechanism)
+                put("indications", d.indications); put("sideEffects", d.sideEffects)
+                put("contraindications", d.contraindications); put("pregnancySafety", d.pregnancySafety)
+            })
+        }
+        val gArr = JSONArray()
+        groups.forEach { g ->
+            val fArr = JSONArray()
+            g.families.forEach { f ->
+                fArr.put(JSONObject().apply {
+                    put("id", f.id); put("nameAr", f.nameAr); put("nameEn", f.nameEn)
+                })
+            }
+            gArr.put(JSONObject().apply {
+                put("id", g.id); put("nameAr", g.nameAr); put("nameEn", g.nameEn); put("families", fArr)
+            })
+        }
+        root.put("drugs", dArr)
+        root.put("groups", gArr)
+        cacheFile.writeText(root.toString())
     }
-}
-
-private fun jsonToDrug(json: JSONObject): Drug {
-
-    return Drug(
-
-        id = json.optInt("id"),
-        scientific_name = json.optString("scientific_name"),
-        trade_name = json.optString("trade_name"),
-        active_ingredient = json.optString("active_ingredient"),
-        drug_group = json.optString("drug_group"),
-        sub_group = json.optString("sub_group"),
-        dosage_form = json.optString("dosage_form"),
-        strength = json.optString("strength"),
-        package_size = json.optString("package_size"),
-        manufacturer = json.optString("manufacturer"),
-        agent = json.optString("agent"),
-        uses = json.optString("uses"),
-        mechanism_of_action = json.optString("mechanism_of_action"),
-        dosage = json.optString("dosage"),
-        side_effects = json.optString("side_effects"),
-        contraindications = json.optString("contraindications"),
-        warnings = json.optString("warnings"),
-        interactions = json.optString("interactions"),
-        pregnancy_safety = json.optString("pregnancy_safety"),
-        breastfeeding = json.optString("breastfeeding"),
-        renal_impairment = json.optString("renal_impairment"),
-        hepatic_impairment = json.optString("hepatic_impairment"),
-        half_life = json.optString("half_life"),
-        review_status = json.optString("review_status")
-    )
-}
-
 }

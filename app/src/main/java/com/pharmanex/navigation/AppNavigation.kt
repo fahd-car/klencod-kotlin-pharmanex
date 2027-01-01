@@ -1,161 +1,66 @@
 package com.pharmanex.navigation
 
-import android.app.Activity
-import android.widget.FrameLayout
-import android.widget.Toast
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.pharmanex.data.FirebaseRepository
+import com.pharmanex.ui.*
 
-import com.pharmanex.models.Drug
-import com.pharmanex.ui.HomeScreen
-import com.pharmanex.ui.DrugScreen
-import com.pharmanex.ui.DrugDetailsScreen
-import com.pharmanex.ui.GroupsScreen
-import com.pharmanex.ui.FavoritesScreen
-import com.pharmanex.ui.SettingsScreen
-
-class AppNavigation(
-private val activity: Activity,
-private val container: FrameLayout
-) {
-
-private val favorites = mutableListOf<Drug>()
-
-private var currentScreen = "home"
-
-private var selectedDrug: Drug? = null
-
-fun start() {
-    showHome()
+object Routes {
+    const val HOME = "home"
+    const val DRUGS = "drugs"
+    const val GROUPS = "groups"
+    const val DETAILS = "details/{drugId}"
+    fun details(drugId: String) = "details/$drugId"
 }
 
-private fun display(view: android.view.View) {
-    container.removeAllViews()
+@Composable
+fun AppNavigation() {
+    val navController = rememberNavController()
+    val context = LocalContext.current
+    val repo = remember { FirebaseRepository(context) }
 
-    container.addView(
-        view,
-        FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        )
-    )
-}
-
-fun showHome() {
-    currentScreen = "home"
-
-    display(
-        HomeScreen.create(
-            context = activity,
-            onDrugsClick = { showDrugs() },
-            onGroupsClick = { showGroups() }
-        )
-    )
-}
-
-fun showDrugs() {
-    currentScreen = "drugs"
-
-    display(
-        DrugScreen.create(
-            context = activity,
-
-            onBack = {
-                showHome()
-            },
-
-            onSearch = { query ->
-                // البحث يتم داخل DrugScreen
-            },
-
-            onDrugClick = { drug ->
-                showDrugDetails(drug)
-            }
-        )
-    )
-}
-
-private fun showDrugDetails(drug: Drug) {
-    selectedDrug = drug
-    currentScreen = "drug_details"
-
-    display(
-        DrugDetailsScreen.create(
-            context = activity,
-            drug = drug,
-            onBack = {
-                showDrugs()
-            }
-        )
-    )
-}
-
-fun showGroups() {
-    currentScreen = "groups"
-
-    display(
-        GroupsScreen.create(
-            context = activity,
-
-            onBack = {
-                showHome()
-            },
-
-            onGroupClick = { group ->
-                Toast.makeText(
-                    activity,
-                    "$group - سيتم عرض العائلات الدوائية لاحقاً",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
-    )
-}
-
-fun showFavorites() {
-    currentScreen = "favorites"
-
-    display(
-        FavoritesScreen.create(
-            context = activity,
-            favorites = favorites,
-
-            onBack = {
-                showHome()
-            },
-
-            onDrugClick = { drug ->
-                showDrugDetails(drug)
-            }
-        )
-    )
-}
-
-fun showSettings() {
-    currentScreen = "settings"
-
-    display(
-        SettingsScreen.create(
-            context = activity,
-            onBack = {
-                showHome()
-            }
-        )
-    )
-}
-
-fun goBack() {
-    when (currentScreen) {
-
-        "home" -> activity.finish()
-
-        "drugs",
-        "groups",
-        "favorites",
-        "settings" -> showHome()
-
-        "drug_details" -> showDrugs()
-
-        else -> showHome()
+    NavHost(navController = navController, startDestination = Routes.HOME) {
+        composable(Routes.HOME) {
+            HomeScreen(
+                repository = repo,
+                onOpenDrugs = { navController.navigate(Routes.DRUGS) },
+                onOpenGroups = { navController.navigate(Routes.GROUPS) }
+            )
+        }
+        composable(Routes.DRUGS) {
+            DrugScreen(
+                repository = repo,
+                onOpenDetails = { drugId -> navController.navigate(Routes.details(drugId)) },
+                onBackToHome = {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            )
+        }
+        composable(Routes.GROUPS) {
+            GroupsScreen(
+                repository = repo,
+                onOpenDetails = { drugId -> navController.navigate(Routes.details(drugId)) },
+                onBackToHome = {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            )
+        }
+        composable(
+            route = Routes.DETAILS,
+            arguments = listOf(navArgument("drugId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val drugId = backStackEntry.arguments?.getString("drugId").orEmpty()
+            DrugDetailsScreen(
+                repository = repo,
+                drugId = drugId,
+                onBack = { navController.popBackStack() }
+            )
+        }
     }
-}
-
 }
