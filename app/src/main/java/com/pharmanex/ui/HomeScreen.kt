@@ -3,14 +3,32 @@ package com.pharmanex.ui
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,17 +49,27 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
     var syncState by remember { mutableStateOf(SyncState.HIDDEN) }
     var isDownloading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
     fun hasInternet(): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        val cap = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        val activeNetwork = cm.activeNetwork ?: return false
+        val cap = cm.getNetworkCapabilities(activeNetwork) ?: return false
         return cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     LaunchedEffect(Unit) {
-        syncState = repository.checkSyncState(hasInternet())
+        errorMessage = null
+        val online = hasInternet()
+        syncState = try {
+            repository.checkSyncState(online)
+        } catch (e: Exception) {
+            errorMessage = e.localizedMessage ?: "تعذر التحقق من حالة المزامنة"
+            SyncState.HIDDEN
+        }
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "logo")
@@ -71,8 +99,12 @@ fun HomeScreen(
                         onClick = {
                             scope.launch {
                                 isDownloading = true
-                                repository.downloadAndCacheAll().onSuccess {
+                                errorMessage = null
+                                val result = repository.downloadAndCacheAll()
+                                result.onSuccess {
                                     syncState = SyncState.HIDDEN
+                                }.onFailure { throwable ->
+                                    errorMessage = throwable.localizedMessage ?: "فشل تنزيل البيانات"
                                 }
                                 isDownloading = false
                             }
@@ -81,10 +113,25 @@ fun HomeScreen(
                         Text(if (isDownloading) "جاري التنزيل..." else "تنزيل البيانات")
                     }
                     if (syncState == SyncState.NEW_UPDATE) {
-                        Text("تحديث جديد", color = Color(0xFFD32F2F), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "تحديث جديد",
+                            color = Color(0xFFD32F2F),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
+        }
+
+        if (errorMessage != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = errorMessage ?: "",
+                color = Color(0xFFB71C1C),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
 
         Spacer(Modifier.height(12.dp))

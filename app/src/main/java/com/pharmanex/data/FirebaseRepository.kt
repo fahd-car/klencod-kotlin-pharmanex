@@ -1,6 +1,7 @@
 package com.pharmanex.data
 
 import android.content.Context
+import android.util.Log
 import com.google.firebase.database.FirebaseDatabase
 import com.pharmanex.models.Drug
 import com.pharmanex.models.DrugFamilyItem
@@ -17,7 +18,7 @@ class FirebaseRepository(private val context: Context) {
     private val cacheFile = File(context.filesDir, "pharmanax_cache.json")
 
     private val db by lazy {
-        FirebaseDatabase.getInstance("https://pharmanex-60f28-default-rtdb.firebaseio.com")
+        FirebaseDatabase.getInstance("https://pharmanex-60f28-default-rtdb.firebaseio.com")[span_1](start_span)[span_1](end_span)
     }
 
     fun getLocalVersion(): Int = prefs.getInt("local_version", 0)
@@ -28,8 +29,11 @@ class FirebaseRepository(private val context: Context) {
 
     suspend fun checkSyncState(hasInternet: Boolean): SyncState {
         val localVersion = getLocalVersion()
-        if (!hasInternet || !cacheFile.exists()) {
-            return if (localVersion == 0) SyncState.FIRST_DOWNLOAD else SyncState.HIDDEN
+        if (!cacheFile.exists()) {
+            return SyncState.FIRST_DOWNLOAD
+        }
+        if (!hasInternet) {
+            return SyncState.HIDDEN
         }
         return try {
             val snap = db.getReference("PharmaNax/System/Version/data_version").get().await()
@@ -39,13 +43,18 @@ class FirebaseRepository(private val context: Context) {
                 remoteVersion > localVersion -> SyncState.NEW_UPDATE
                 else -> SyncState.HIDDEN
             }
-        } catch (_: Exception) {
-            SyncState.HIDDEN
+        } catch (e: Exception) {
+            Log.e("FirebaseRepository", "checkSyncState failed", e)
+            if (localVersion == 0) SyncState.FIRST_DOWNLOAD else SyncState.HIDDEN
         }
     }
 
     suspend fun downloadAndCacheAll(): Result<Int> = runCatching {
         val rootSnap = db.getReference("PharmaNax").get().await()
+        if (!rootSnap.exists()) {
+            error("العقدة PharmaNax غير موجودة أو لا توجد صلاحية قراءة")
+        }
+
         val versionSnap = rootSnap.child("System/Version/data_version").value
         val remoteVersion = (versionSnap as? Number)?.toInt() ?: (getLocalVersion() + 1)
 
